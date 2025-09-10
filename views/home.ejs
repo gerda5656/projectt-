@@ -1,0 +1,170 @@
+<%- include('partials/header'); -%>
+
+<h1 class="title">Programuotojai API</h1>
+<div id="homepage">
+  <h2>Surask programuotoją šalia savęs!</h2>
+  <div id="devs"></div>
+</div>
+
+<script src="https://unpkg.com/babel-standalone@6/babel.min.js"></script>
+<script src="https://unpkg.com/react@15/dist/react.js"></script>
+<script src="https://unpkg.com/react-dom@15/dist/react-dom.min.js"></script>
+
+<script type="text/babel">
+var Devs = React.createClass({
+  getInitialState: function() {
+    return {
+      devs: [],
+      lng: '',
+      lat: '',
+      editingDev: null
+    };
+  },
+
+  render: function() {
+    return (
+      <div id="dev-container">
+
+        <form id="search" onSubmit={this.handleSubmit}>
+          <label>Ilguma:</label>
+          <input type="number" ref="lng" placeholder="Ilguma" required step="any"/>
+          <label>Platuma:</label>
+          <input type="number" ref="lat" placeholder="Platuma" required step="any"/>
+          <input type="submit" value="Rasti programuotojus" />
+        </form>
+
+
+        <form id="create" onSubmit={this.handleCreate}>
+          <h3>Pridėti programuotoją</h3>
+          <input type="text" ref="vardas" placeholder="Vardas" required />
+          <input type="text" ref="tech" placeholder="Technologijos (pvz. React,Node)" required />
+          <label><input type="checkbox" ref="laisvas"/> Laisvas</label>
+          <input type="number" ref="lngCreate" placeholder="Ilguma" required step="any" />
+          <input type="number" ref="latCreate" placeholder="Platuma" required step="any" />
+          <input type="submit" value="Pridėti" />
+        </form>
+
+        <ul>
+          {this.state.devs.map((dev, index) => (
+            <li key={index}>
+              <span className={dev.laisvas ? 'free' : 'busy'}></span>
+              <span className="name">{dev.vardas}</span>
+              <span className="rank">{dev.tech.join(', ')}</span>
+              <span className="dist">{dev.distance ? Math.floor(dev.distance / 1000) : 0} km</span>
+
+              <button onClick={() => this.setState({ editingDev: dev })}>Atnaujinti</button>
+              <button onClick={() => this.handleDelete(dev._id)}>Ištrinti</button>
+
+              {this.state.editingDev && this.state.editingDev._id === dev._id && (
+                <form id="editas"onSubmit={this.handleUpdateSubmit}>
+                  <input type="text" ref="editVardas" defaultValue={dev.vardas} required />
+                  <input type="text" ref="editTech" defaultValue={dev.tech.join(',')} required />
+                  <label>
+                    <input type="checkbox" ref="editLaisvas" defaultChecked={dev.laisvas} /> Laisvas
+                  </label>
+                  <input type="number" ref="editLng" defaultValue={dev.location.coordinates[0]} step="any" required />
+                  <input type="number" ref="editLat" defaultValue={dev.location.coordinates[1]} step="any" required />
+                  <input type="submit" value="Atnaujinti info" />
+                  <button type="button" onClick={() => this.setState({ editingDev: null })}>Atšaukti</button>
+                </form>
+              )}
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+  },
+
+  handleSubmit: function(e) {
+    e.preventDefault();
+    const lng = parseFloat(this.refs.lng.value);
+    const lat = parseFloat(this.refs.lat.value);
+    this.setState({ lng, lat });
+
+    fetch(`/api/programuotojai/?lng=${lng}&lat=${lat}`)
+      .then(res => res.json())
+      .then(json => this.setState({ devs: json }))
+      .catch(err => console.error('GET klaida:', err));
+  },
+
+  handleCreate: function(e) {
+    e.preventDefault();
+    const vardas = this.refs.vardas.value;
+    const tech = this.refs.tech.value.split(',');
+    const laisvas = this.refs.laisvas.checked;
+    const lng = parseFloat(this.refs.lngCreate.value);
+    const lat = parseFloat(this.refs.latCreate.value);
+
+    fetch('/api/programuotojai', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        vardas,
+        tech,
+        laisvas,
+        location: { type: 'Point', coordinates: [lng, lat] }
+      })
+    })
+    .then(res => res.json())
+    .then(newDev => {
+      this.refreshDevs(newDev.location.coordinates); 
+    })
+    .catch(err => console.error('POST klaida:', err));
+  },
+
+  handleUpdateSubmit: function(e) {
+    e.preventDefault();
+    const dev = this.state.editingDev;
+    const vardas = this.refs.editVardas.value;
+    const tech = this.refs.editTech.value.split(',');
+    const laisvas = this.refs.editLaisvas.checked;
+    const lng = parseFloat(this.refs.editLng.value);
+    const lat = parseFloat(this.refs.editLat.value);
+
+    fetch(`/api/programuotojai/${dev._id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        vardas,
+        tech,
+        laisvas,
+        location: { type: 'Point', coordinates: [lng, lat] }
+      })
+    })
+    .then(res => res.json())
+    .then(() => {
+      this.setState({ editingDev: null }); 
+      this.refreshDevs();
+    })
+    .catch(err => console.error('PUT klaida:', err));
+  },
+
+  handleDelete: function(id) {
+    fetch(`/api/programuotojai/${id}`, { method: 'DELETE' })
+      .then(res => res.json())
+      .then(() => this.refreshDevs())
+      .catch(err => console.error('DELETE klaida:', err));
+  },
+
+  refreshDevs: function(fallbackCoords) {
+    let lng = this.state.lng;
+    let lat = this.state.lat;
+
+    if ((!lng || !lat) && fallbackCoords) {
+      lng = fallbackCoords[0];
+      lat = fallbackCoords[1];
+    }
+
+    if (lng && lat) {
+      fetch(`/api/programuotojai/?lng=${lng}&lat=${lat}`)
+        .then(res => res.json())
+        .then(json => this.setState({ devs: json }))
+        .catch(err => console.error('GET klaida:', err));
+    }
+  }
+});
+
+ReactDOM.render(<Devs />, document.getElementById('devs'));
+</script>
+
+<%- include('partials/footer'); -%>
