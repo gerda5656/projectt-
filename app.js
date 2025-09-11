@@ -6,7 +6,7 @@ const app = express()
 app.use(express.json())
 app.use(express.static('public'))
 
-const dbURI ='mongodb+srv://gerdaiv56:Mega5656@cluster0.q6kjx7d.mongodb.net/';
+const dbURI ='mongodb+srv://username:password@cluster0.q6kjx7d.mongodb.net/';
 mongoose.connect(dbURI, { useNewUrlParser: true, useUnifiedTopology: true })
     .then(result => {
         app.listen(3000);
